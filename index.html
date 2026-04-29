@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>韩语 PDF 可视化翻译器（豆包优化版 v5.6.2 长文本防重叠版）</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --secondary: #111827;
+      --danger: #dc2626;
+      --ok: #059669;
+      --warn: #d97706;
+      --note-bg: #fffbeb;
+      --note-border: #fde68a;
+      --note-text: #92400e;
+      --shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      padding: 22px 28px;
+      color: #fff;
+      background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    }
+    header h1 { margin: 0 0 8px; font-size: 28px; font-weight: 800; }
+    header p { margin: 0; font-size: 14px; line-height: 1.75; opacity: 0.96; }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 1fr 1fr 0.55fr 0.55fr 0.55fr auto auto auto auto;
+      gap: 12px;
+      align-items: end;
+      padding: 16px 28px;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+    input[type="file"], input[type="password"], input[type="text"], input[type="number"] {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--text);
+    }
+    button {
+      height: 40px;
+      padding: 0 16px;
+      border: none;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover { background: var(--primary-dark); }
+    button.secondary { background: var(--secondary); }
+    button.ghost { background: #475569; }
+    button.ghost:hover { background: #334155; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .statusbar {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 16px;
+      padding: 12px 28px;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+    }
+    .status {
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--muted);
+      background: #fff;
+      font-size: 14px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+    }
+    .status.ok { color: var(--ok); border-color: rgba(5,150,105,0.25); background: rgba(5,150,105,0.05); font-weight: 700; }
+    .status.error { color: var(--danger); border-color: rgba(220,38,38,0.25); background: rgba(220,38,38,0.05); font-weight: 700; }
+    .status.warn { color: var(--warn); border-color: rgba(217,119,6,0.25); background: rgba(217,119,6,0.05); font-weight: 700; }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 10px;
+    }
+    .metric {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fff;
+      text-align: center;
+    }
+    .metric strong { display: block; font-size: 20px; line-height: 1.2; color: var(--text); }
+    .metric span { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      padding: 18px 28px 28px;
+    }
+    .panel {
+      min-height: 70vh;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--card);
+      box-shadow: var(--shadow);
+    }
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-header h2 { margin: 0; font-size: 18px; }
+    .panel-body {
+      max-height: calc(100vh - 280px);
+      overflow: auto;
+      padding: 16px;
+    }
+    .hint {
+      margin-bottom: 12px;
+      padding: 12px 14px;
+      border: 1px solid #fde68a;
+      border-radius: 12px;
+      background: #fffbeb;
+      color: #92400e;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .page-card {
+      overflow: hidden;
+      margin-bottom: 18px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: #fff;
+    }
+    .page-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #f9fafb;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .page-inner { padding: 12px; background: #fff; }
+    .fit-canvas { display: block; width: 100%; height: auto; background: #fff; border-radius: 10px; }
+    .translated-stage {
+      position: relative;
+      width: 100%;
+      overflow: hidden;
+      border-radius: 12px;
+      background: #fff;
+      border: 1px solid var(--border);
+      isolation: isolate;
+    }
+    .translated-bg {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      user-select: none;
+      pointer-events: none;
+      opacity: 0.06;
+      filter: saturate(0.82) contrast(0.96);
+      z-index: 0;
+    }
+    .translated-overlay {
+      position: absolute;
+      overflow: hidden;
+      padding: 3px 5px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #111827;
+      line-height: 1.46;
+      font-weight: 500;
+      z-index: 2;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      box-sizing: border-box;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      border: 1px solid rgba(148,163,184,0.22);
+      backdrop-filter: blur(0.5px);
+    }
+    .placeholder, .error-box {
+      padding: 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    .placeholder { border: 1px dashed #c7d2fe; background: #eef2ff; color: #3730a3; }
+    .error-box { border: 1px solid rgba(220,38,38,0.25); background: rgba(220,38,38,0.06); color: #b91c1c; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #eef2ff;
+      color: #4338ca;
+    }
+    .badge.ok { background: rgba(5,150,105,0.08); color: var(--ok); }
+    .badge.warn { background: rgba(217,119,6,0.10); color: var(--warn); }
+    .badge.error { background: rgba(220,38,38,0.08); color: var(--danger); }
+
+    .notes-wrap {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--note-border);
+      border-radius: 12px;
+      background: var(--note-bg);
+      color: var(--note-text);
+    }
+    .notes-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+    .notes-title { margin: 0; font-size: 13px; font-weight: 700; }
+    .notes-list { margin: 0; display: grid; gap: 8px; }
+    .note-item { padding: 10px 12px; border: 1px solid rgba(146,64,14,0.18); border-radius: 10px; background: rgba(255,255,255,0.45); }
+    .note-top { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-size: 12px; font-weight: 700; }
+    .note-analysis { font-size: 13px; line-height: 1.7; }
+
+    @media (max-width: 1800px) {
+      .toolbar { grid-template-columns: 1fr 1fr 1fr 1fr 0.6fr 0.6fr 0.6fr auto auto auto auto; }
+    }
+    @media (max-width: 1500px) {
+      .toolbar { grid-template-columns: 1fr 1fr; }
+      .statusbar { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: repeat(3, 1fr); }
+      .layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>韩语 PDF 使用豆包自动翻译为中文（优化版 v5.6.2 长文本防重叠版）</h1>
+    <p>基于 v5.1 继续优化：保留当前豆包接口方式与版面修正版；默认每页 2 次请求并择优；全文处理完成后再统一生成逐页多维度分析建议 / 注释与置信度、中日韩英多语种翻译、高清导出、导出前防重叠与命中缓存节省 token。导出 HTML / PDF 同时包含 PDF 原文预览 + 中文页面结果。</p>
+  </header>
+
+  <section class="toolbar">
+    <div>
+      <label for="pdfFile">上传韩语 PDF</label>
+      <input id="pdfFile" type="file" accept="application/pdf" />
+    </div>
+    <div>
+      <label for="arkKey">火山方舟 API Key</label>
+      <input id="arkKey" type="password" placeholder="粘贴 ARK_API_KEY" />
+    </div>
+    <div>
+      <label for="baseUrl">Base URL</label>
+      <input id="baseUrl" type="text" value="https://ark.cn-beijing.volces.com/api/v3/chat/completions" />
+    </div>
+    <div>
+      <label for="modelName">模型 / 推理接入点 ID</label>
+      <input id="modelName" type="text" placeholder="建议填写支持视觉输入的 mini / 其他 ep- 接入点 ID" />
+    </div>
+    <div>
+      <label for="pageLimit">页数上限</label>
+      <input id="pageLimit" type="number" min="1" placeholder="留空=全部" />
+    </div>
+    <div>
+      <label for="attemptCount">每页请求数</label>
+      <input id="attemptCount" type="number" min="1" max="6" value="2" />
+    </div>
+    <div>
+      <label for="pageConcurrency">页面并发数</label>
+      <input id="pageConcurrency" type="number" min="1" max="6" value="2" />
+    </div>
+    <button id="testBtn">测试连接</button>
+    <button id="startBtn">开始处理</button>
+    <button id="exportHtmlBtn" class="secondary" disabled>导出完整HTML</button>
+    <button id="exportPdfBtn" class="ghost" disabled>导出PDF</button>
+    <button id="clearCacheBtn" class="secondary">清空缓存</button>
+  </section>
+
+  <section class="statusbar">
+    <div id="status" class="status">请先填写 API Key 与推理接入点 ID。若使用 Doubao-Seed-2.0-mini，请确认该接入点支持图片输入。默认每页请求数已下调到 2，以降低消耗并提升整体效率。</div>
+    <div class="metrics" id="metrics">
+      <div class="metric"><strong id="metricTotal">0</strong><span>总页数</span></div>
+      <div class="metric"><strong id="metricRunning">0</strong><span>处理中页面</span></div>
+      <div class="metric"><strong id="metricDone">0</strong><span>已完成页面</span></div>
+      <div class="metric"><strong id="metricSuccess">0</strong><span>成功页面</span></div>
+      <div class="metric"><strong id="metricFailed">0</strong><span>失败页面</span></div>
+      <div class="metric"><strong id="metricAttempts">0</strong><span>已完成请求</span></div>
+      <div class="metric"><strong id="metricCacheHits">0</strong><span>缓存命中页</span></div>
+    </div>
+  </section>
+
+  <main class="layout">
+    <section class="panel">
+      <div class="panel-header">
+        <h2>PDF 原文预览</h2>
+        <span id="pageCount">0 页</span>
+      </div>
+      <div id="pdfViewer" class="panel-body"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>中文页面结果</h2>
+        <span id="progressText">未开始</span>
+      </div>
+      <div id="resultViewer" class="panel-body">
+        <div class="hint">
+          当前版本重点：<br />
+          1）支持较低消耗的 mini 接入点；<br />
+          2）更自然的文字贴合与自动缩放，减少重叠；<br />
+          3）导出 HTML 同时包含 PDF 原文预览 + 中文页面结果；<br />
+          4）新增客户端导出 PDF，不额外消耗模型 token；<br />
+          5）单页失败不会影响整份 PDF 继续执行。<br />
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
